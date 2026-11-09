@@ -575,6 +575,8 @@ fn resolve_family(db: &FontDb, family: &str) -> (String, bool) {
         let base = if family.trim().eq_ignore_ascii_case("Symbol (PCL6)") { "Symbol" } else { charset_base_family(family) };
         return if db.has_family(family) {
             (family.to_string(), false)
+        } else if let Some(base_no_digit) = strip_instance_digits(family).filter(|b| db.has_family(b)) {
+            (base_no_digit.to_string(), false)
         } else if base != family && db.has_family(base) {
             (base.to_string(), false)
         } else {
@@ -607,6 +609,9 @@ fn resolve_family(db: &FontDb, family: &str) -> (String, bool) {
         let base = if cand.eq_ignore_ascii_case("Symbol (PCL6)") { "Symbol" } else { charset_base_family(cand) };
         if candidate_has_family(db, cand, &mut direct_probes) {
             return remember_list_resolution(generation, list_key, family, (cand.to_string(), false));
+        }
+        if let Some(base_no_digit) = strip_instance_digits(cand).filter(|b| candidate_has_family(db, b, &mut direct_probes)) {
+            return remember_list_resolution(generation, list_key, family, (base_no_digit.to_string(), false));
         }
         if base != cand && candidate_has_family(db, base, &mut direct_probes) {
             return remember_list_resolution(generation, list_key, family, (base.to_string(), false));
@@ -648,6 +653,15 @@ fn resolve_family(db: &FontDb, family: &str) -> (String, bool) {
     }
 
     remember_list_resolution(generation, list_key, family, (crate::FALLBACK_FAMILY.to_string(), true))
+}
+
+/// If a font family name ends with trailing instance digits added by office suites or
+/// converters (e.g. "Google Sans1", "Times New Roman1"), returns the base family name
+/// without the trailing digits.
+pub fn strip_instance_digits(family: &str) -> Option<&str> {
+    let trimmed = family.trim_end();
+    let base = trimmed.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end();
+    if !base.is_empty() && base.len() < trimmed.len() { Some(base) } else { None }
 }
 
 /// Resolve `family` with bold/italic to a face (memoised until user fonts are added or removed,
@@ -910,6 +924,16 @@ mod tests {
         let b = resolve("Inter Medium", true, true);
         assert_eq!(b.face.style, "Medium");
         assert!(!b.substituted && b.synth_bold && b.synth_italic);
+    }
+
+    #[test]
+    fn resolves_trailing_instance_digits_to_installed_family() {
+        assert_eq!(strip_instance_digits("Google Sans1"), Some("Google Sans"));
+        assert_eq!(strip_instance_digits("Arial2"), Some("Arial"));
+        assert_eq!(strip_instance_digits("Arial"), None);
+        let r = resolve("Liberation Sans1", false, false);
+        assert!(!r.substituted);
+        assert_eq!(r.face.family, "Liberation Sans");
     }
 
     #[test]
