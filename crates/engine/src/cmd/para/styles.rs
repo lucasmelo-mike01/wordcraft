@@ -115,13 +115,32 @@ pub(super) fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
         v.get("para").map(|c| serde_json::from_value(c.clone())).transpose().map_err(|e| CmdError::Params(e.to_string()))?;
     let next = p::str(v, "next").map(str::to_string);
     let name = p::str(v, "name").map(str::to_string);
-    let d = &s.doc.styles.default_chr;
-    let (eff_b, eff_b_cs, eff_i, eff_i_cs) =
-        s.doc.styles.chain(&id).into_iter().fold((d.bold, d.bold_cs, d.italic, d.italic_cs), |(b, b_cs, i, i_cs), st| {
-            (st.chr.bold.or(b), st.chr.bold_cs.or(b_cs), st.chr.italic.or(i), st.chr.italic_cs.or(i_cs))
-        });
-    let st = Arc::make_mut(&mut s.doc.styles).get_mut(&id).ok_or_else(|| CmdError::Params("no such style".into()))?;
-    if let Some(mut c) = chr {
+    overlay_style(s, &id, chr.as_ref(), para.as_ref(), name.as_deref(), next.as_deref())?;
+    sel_result(s)
+}
+
+/// Effective `(bold, bold_cs, italic, italic_cs)` along `id`'s inheritance chain, used to mirror
+/// script-neutral emphasis toggles into complex-script flags unless CS overrides them (#4198).
+pub(crate) fn style_emphasis_chain(sheet: &wordcraft_doc::styles::StyleSheet, id: &str) -> (Option<bool>, Option<bool>, Option<bool>, Option<bool>) {
+    let d = &sheet.default_chr;
+    sheet.chain(id).into_iter().fold((d.bold, d.bold_cs, d.italic, d.italic_cs), |(b, b_cs, i, i_cs), st| {
+        (st.chr.bold.or(b), st.chr.bold_cs.or(b_cs), st.chr.italic.or(i), st.chr.italic_cs.or(i_cs))
+    })
+}
+
+/// Apply the Modify Style dialog's overlay fields onto `st`, propagating `bold`/`italic` to
+/// complex-script properties when `eff` does not hold a distinct CS setting (#4198).
+pub(crate) fn apply_style_overlay(
+    st: &mut Style,
+    eff: (Option<bool>, Option<bool>, Option<bool>, Option<bool>),
+    chr: Option<&CharProps>,
+    para: Option<&ParaProps>,
+    name: Option<&str>,
+    next: Option<&str>,
+) {
+    let (eff_b, eff_b_cs, eff_i, eff_i_cs) = eff;
+    if let Some(c) = chr {
+        let mut c = c.clone();
         if eff_b_cs.filter(|&cs| Some(cs) != eff_b).is_none() {
             c.bold_cs = c.bold_cs.or(c.bold);
         }
@@ -131,17 +150,33 @@ pub(super) fn modify_style(s: &mut Session, v: &Value) -> CmdResult {
         st.chr.overlay(&c);
     }
     if let Some(pp) = para {
-        st.para.overlay(&pp);
+        st.para.overlay(pp);
     }
     if let Some(n) = next {
-        st.next = Some(n);
+        st.next = Some(n.to_string());
     }
     if let Some(n) = name.filter(|n| !n.trim().is_empty()) {
-        st.name = n;
+        st.name = n.to_string();
     }
+}
+
+/// Apply the Modify Style dialog's properties to a style of the open document: an overlay, so
+/// properties the dialog doesn't show (list numbering, borders, the paragraph after…) stay.
+/// Shared with the defaults, which adopt the same definition for new documents.
+pub(crate) fn overlay_style(
+    s: &mut Session,
+    id: &str,
+    chr: Option<&CharProps>,
+    para: Option<&ParaProps>,
+    name: Option<&str>,
+    next: Option<&str>,
+) -> Result<(), CmdError> {
+    let eff = style_emphasis_chain(&s.doc.styles, id);
+    let st = Arc::make_mut(&mut s.doc.styles).get_mut(id).ok_or_else(|| CmdError::Params("no such style".into()))?;
+    apply_style_overlay(st, eff, chr, para, name, next);
     // Every paragraph's layout depends on styles: bump all revisions.
     touch_all(s);
-    sel_result(s)
+    Ok(())
 }
 
 /// Update Style to Match Selection: the style takes on how the selection looks — its paragraph

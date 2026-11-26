@@ -14,6 +14,19 @@ use wordcraft_doc::styles::{Style, StyleKind};
 use wordcraft_doc::table::{Cell, Table};
 use wordcraft_doc::{Block, Blocks, Comment, Document, InlineObject, Paragraph, PartKind, Revision, RevisionKind, Source, Watermark, para_block};
 
+/// A 600 cm page (LibreOffice's custom size) goes through DOCX too: Word's own 22" limit is a
+/// Word limit, not WordCraft's, and WordCraft must read back what it wrote.
+#[test]
+fn a_six_hundred_centimetre_page_roundtrips() {
+    let cm = 72.0 / 2.54;
+    let mut d = Document::from_text("Body");
+    d.last_section.page_w = cm * 19.0;
+    d.last_section.page_h = cm * 600.0;
+    let back = rt(&d);
+    assert!((back.last_section.page_h - cm * 600.0).abs() < 0.5, "{}", back.last_section.page_h);
+    assert!((back.last_section.page_w - cm * 19.0).abs() < 0.5);
+}
+
 fn rt(doc: &Document) -> Document {
     let bytes = wordcraft_docx::write(doc).expect("write");
     wordcraft_docx::read(&bytes).expect("read")
@@ -1652,7 +1665,11 @@ fn settings_core_theme_round_trip() {
     d.core.modified = "2026-02-01T00:00:00Z".into();
     d.core.revision = 7;
     let r = rt(&d);
-    assert_eq!(r.settings, d.settings);
+    // `Document::new()`'s built-in Heading 1/3 styles use `REFERENCE_SERIF_FONT`, so the
+    // synthesized `word/fontTable.xml` registers it as a roman font on round-trip.
+    let mut expected_settings = d.settings.clone();
+    expected_settings.roman_fonts = vec![wordcraft_doc::styles::REFERENCE_SERIF_FONT.into()];
+    assert_eq!(r.settings, expected_settings);
     assert_eq!(r.core, d.core);
     // #1290: the watermark is written as a VML text shape in the headers and read back.
     let mut w = d.clone();

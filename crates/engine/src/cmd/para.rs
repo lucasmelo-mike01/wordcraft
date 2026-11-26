@@ -25,6 +25,7 @@ use lists::{list, restart_numbering};
 pub(crate) use outline::{ensure_heading_style, set_heading};
 use outline::{move_paras, outline_step, sort};
 use styles::{apply_style, apply_styles, create_style, delete_style, modify_style, set_visibility, style_id, update_to_match};
+pub(crate) use styles::{apply_style_overlay, overlay_style, style_emphasis_chain};
 pub use tabs_borders::border_sides;
 use tabs_borders::{borders, tabs};
 use tools::{

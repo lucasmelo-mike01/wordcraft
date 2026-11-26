@@ -56,9 +56,11 @@ enum Rule {
 /// The rule for the setting at `path` (`ui.json`'s keys from the top).
 fn rule(path: &[&str]) -> Rule {
     match path {
-        [] | ["editing" | "keyboard" | "ribbon" | "panePlaces"] | ["editing", "markup" | "marks" | "autocorrect"] | ["keyboard", "assigned"] => {
-            Rule::Group
-        }
+        []
+        | ["editing" | "keyboard" | "ribbon" | "panePlaces" | "defaults"]
+        | ["editing", "markup" | "marks" | "autocorrect"]
+        | ["keyboard", "assigned"]
+        | ["defaults", "styles"] => Rule::Group,
         ["recent"] => Rule::Recent(MAX_RECENT, same_entry),
         ["recentSymbols"] => Rule::Recent(dialogs_insert::RECENT_SYMBOLS, same_entry),
         ["recentColors"] => Rule::Recent(colors::RECENT_MAX, same_entry),
