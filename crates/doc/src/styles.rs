@@ -564,19 +564,19 @@ impl StyleSheet {
             ..p_style()
         });
         // Heading 1–3 follow the LibreOffice Writer reference document (see
-        // [`REFERENCE_SERIF_FONT`]): bold, the reference's own fonts, sizes and spacing, and the
-        // automatic text colour — Writer's `use-window-font-color`, white on its dark page and
-        // black on a light one. Heading 4–9 keep the Word set.
+        // [`REFERENCE_SERIF_FONT`]): bold, the reference's own fonts, sizes and spacing, and all
+        // Heading 1–9 styles default to automatic text colour — white on a dark page and black on
+        // a light one — while Heading 4–9 keep Word's sizes, spacing and italics.
         let heads: [(f32, f32, f32, Option<bool>, Option<Rgb>, &str, bool); 9] = [
             (24.0, 12.0, 6.0, None, None, REFERENCE_SERIF_FONT, true),
             (16.0, 10.0, 6.0, None, None, REFERENCE_SANS_FONT, true),
             (14.0, 7.0, 6.0, None, None, REFERENCE_SERIF_FONT, true),
-            (12.0, 4.0, 2.0, Some(true), Some(HEADING_BLUE), BODY_FONT, false),
-            (12.0, 4.0, 2.0, None, Some(HEADING_BLUE), BODY_FONT, false),
-            (12.0, 2.0, 0.0, Some(true), Some(Rgb(0x59, 0x59, 0x59)), BODY_FONT, false),
-            (12.0, 2.0, 0.0, None, Some(Rgb(0x59, 0x59, 0x59)), BODY_FONT, false),
-            (12.0, 0.0, 0.0, Some(true), Some(Rgb(0x27, 0x27, 0x27)), BODY_FONT, false),
-            (12.0, 0.0, 0.0, None, Some(Rgb(0x27, 0x27, 0x27)), BODY_FONT, false),
+            (12.0, 4.0, 2.0, Some(true), None, BODY_FONT, false),
+            (12.0, 4.0, 2.0, None, None, BODY_FONT, false),
+            (12.0, 2.0, 0.0, Some(true), None, BODY_FONT, false),
+            (12.0, 2.0, 0.0, None, None, BODY_FONT, false),
+            (12.0, 0.0, 0.0, Some(true), None, BODY_FONT, false),
+            (12.0, 0.0, 0.0, None, None, BODY_FONT, false),
         ];
         for (i, (size, before, after, italic, c, font, bold)) in heads.into_iter().enumerate() {
             let n = i + 1;

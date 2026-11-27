@@ -2579,3 +2579,31 @@ fn font_dialog_opens_at_its_final_size() {
     }
     assert!(widths[2..].windows(2).all(|w| w[0] == w[1]), "the dialog keeps growing: {widths:?}");
 }
+
+#[test]
+fn modify_style_setting_auto_color_clears_blue_in_doc_and_defaults() {
+    use egui_kittest::kittest::Queryable;
+    let mut app = app_with("Example");
+    app.run("styles.modify", json!({"style": "Heading4", "chr": {"color": {"Rgb": [0x0F, 0x47, 0x61]}}})).unwrap();
+    app.prefs_dirty = false;
+    app.dialog = Dialog::modify_style(&app, "Heading4");
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 900.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            show(app, ui.ctx());
+        },
+        app,
+    );
+    h.run_steps(3);
+    if let Some(Dialog::ModifyStyle { color, .. }) = &mut h.state_mut().dialog {
+        assert_eq!(color, "0F4761");
+        *color = "auto".into();
+    }
+    h.run_steps(2);
+    h.get_by_label("Set as Default in the App").click();
+    h.run_steps(3);
+    let doc_color = h.state().session.doc.styles.resolve_char(Some("Heading4"), &wordcraft_doc::CharProps::default()).color;
+    let def_color = h.state().session.defaults.styles_sheet().resolve_char(Some("Heading4"), &wordcraft_doc::CharProps::default()).color;
+    assert_eq!(doc_color, wordcraft_doc::props::TextColor::Auto);
+    assert_eq!(def_color, wordcraft_doc::props::TextColor::Auto);
+    assert!(h.state().prefs_dirty);
+}

@@ -427,21 +427,39 @@ pub(crate) fn rule_width(b: &Border) -> f32 {
     if b.style == BorderStyle::Thick { b.width.max(1.5) } else { b.width.max(0.25) }
 }
 
-/// A border line from `(x0, y0)` to `(x1, y1)` (paragraph rules and character borders).
-fn rule(x0: f32, y0: f32, x1: f32, y1: f32, b: &Border, alpha: f32) -> Draw {
-    Draw::Line { x0, y0, x1, y1, width: rule_width(b), color: b.color.unwrap_or(Rgb::BLACK), stroke: border_stroke(b.style), alpha, text_bg: None }
+/// Colour for a border whose own colour is unset (`w:color="auto"`): black on light/unset
+/// paper (preserving print and Switch Modes behaviour), and a soft readable slate-grey on
+/// dark `page_color` sheets so `TableGrid`, paragraph, and character borders stay visible.
+pub(super) fn auto_border_color(page_color: Option<Rgb>) -> Rgb {
+    if page_color.is_some_and(|c| c.luma() < 100.0) { Rgb(0x6E, 0x75, 0x82) } else { Rgb::BLACK }
 }
 
-/// Closed box around one line segment of a character-border group, widened by `space`.
+/// A border line from `(x0, y0)` to `(x1, y1)` (paragraph rules and character borders).
+fn rule(x0: f32, y0: f32, x1: f32, y1: f32, b: &Border, page_color: Option<Rgb>, alpha: f32) -> Draw {
+    Draw::Line {
+        x0,
+        y0,
+        x1,
+        y1,
+        width: rule_width(b),
+        color: b.color.unwrap_or_else(|| auto_border_color(page_color)),
+        stroke: border_stroke(b.style),
+        alpha,
+        text_bg: None,
+    }
+}
+
+/// Closed box around one line segment of a character-border group (`[x0, top, x1, bottom]`), widened by `space`.
 // Note: border drawn outside text advance, reserve width in line breaking if overlap shows.
-pub(super) fn char_box(b: &Border, x0: f32, x1: f32, top: f32, bottom: f32, alpha: f32, out: &mut Vec<Draw>) {
+pub(super) fn char_box(b: &Border, bounds: [f32; 4], page_color: Option<Rgb>, alpha: f32, out: &mut Vec<Draw>) {
+    let [x0, top, x1, bottom] = bounds;
     let (l, r) = (x0 - b.space, x1 + b.space);
     // The top and bottom lines run on over half the side lines, closing the corners.
     let half = rule_width(b) / 2.0;
-    out.push(rule(l - half, top, r + half, top, b, alpha));
-    out.push(rule(l - half, bottom, r + half, bottom, b, alpha));
-    out.push(rule(l, top, l, bottom, b, alpha));
-    out.push(rule(r, top, r, bottom, b, alpha));
+    out.push(rule(l - half, top, r + half, top, b, page_color, alpha));
+    out.push(rule(l - half, bottom, r + half, bottom, b, page_color, alpha));
+    out.push(rule(l, top, l, bottom, b, page_color, alpha));
+    out.push(rule(r, top, r, bottom, b, page_color, alpha));
 }
 
 fn item(doc: &Document, it: &Placed, opts: &DisplayOptions, authors: &Authors, alpha: f32, out: &mut Vec<Draw>) {
@@ -453,7 +471,7 @@ fn item(doc: &Document, it: &Placed, opts: &DisplayOptions, authors: &Authors, a
 fn item_in(doc: &Document, it: &Placed, opts: &DisplayOptions, authors: &Authors, alpha: f32, outer: Spin, out: &mut Vec<Draw>) {
     match it {
         Placed::Fill { rect, color } => out.push(Draw::Fill { rect: *rect, color: *color, alpha, text_bg: false }),
-        Placed::Rule { x0, y0, x1, y1, border } => out.push(rule(*x0, *y0, *x1, *y1, border, alpha)),
+        Placed::Rule { x0, y0, x1, y1, border } => out.push(rule(*x0, *y0, *x1, *y1, border, doc.settings.page_color, alpha)),
         Placed::Image { rect, media, crop, spin, fx, .. } => {
             let alpha = alpha * fx.opacity();
             spun(

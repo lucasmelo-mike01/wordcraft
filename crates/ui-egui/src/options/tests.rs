@@ -661,3 +661,64 @@ fn review_language_picker_persists_and_applies() {
     assert!(!h.state().session.view.proofing && !h.state().session.prefs.check_spelling);
     assert_eq!(combo_text(&h).as_deref(), Some("Do not check spelling or grammar"));
 }
+
+#[test]
+fn defaults_style_setting_auto_color_persists_and_dirties_prefs() {
+    let mut a = app();
+    a.run("defaults.saveStyle", json!({"style": "Heading4", "chr": {"color": {"Rgb": [0x0F, 0x47, 0x61]}}})).unwrap();
+    a.prefs_dirty = false;
+    a.run("file.options", json!({"pane": "defaults"})).unwrap();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        a,
+    );
+    h.run_steps(4);
+    let sheet = h.state().session.defaults.styles_sheet();
+    let h4 = draft_from_style(&sheet, "Heading4").expect("Heading4 draft");
+    assert_eq!(h4.color, "0F4761");
+    h.ctx.data_mut(|d| {
+        let mut edited = h4;
+        edited.color = "auto".into();
+        d.insert_temp(style_draft_id(), edited);
+    });
+    h.run_steps(2);
+    h.query_all_by_label("Set as Default").next().expect("styles Set as Default").click();
+    h.run_steps(3);
+    let shown = h.ctx.data(|d| d.get_temp::<StyleDraft>(style_draft_id())).expect("saved draft");
+    assert_eq!(shown.color, "auto", "saved draft must stay auto instead of snapping back");
+    let resolved = h.state().session.defaults.styles_sheet().resolve_char(Some("Heading4"), &wordcraft_doc::CharProps::default());
+    assert_eq!(resolved.color, wordcraft_doc::props::TextColor::Auto);
+    assert!(h.state().prefs_dirty);
+}
+
+#[test]
+fn defaults_style_apply_to_document_updates_open_doc_only() {
+    let mut a = app();
+    a.run("styles.modify", json!({"style": "Heading4", "chr": {"color": {"Rgb": [0x0F, 0x47, 0x61]}}})).unwrap();
+    a.run("file.options", json!({"pane": "defaults"})).unwrap();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_ui_state(
+        |ui, app: &mut WordApp| {
+            let ctx = ui.ctx().clone();
+            app.logic(&ctx);
+            app.ui(ui);
+        },
+        a,
+    );
+    h.run_steps(4);
+    let sheet = h.state().session.doc.styles.clone();
+    h.ctx.data_mut(|d| {
+        let mut edited = draft_from_style(&sheet, "Heading4").expect("Heading4 draft");
+        edited.color = "auto".into();
+        d.insert_temp(style_draft_id(), edited);
+    });
+    h.run_steps(2);
+    h.get_by_label("Apply to Document").click();
+    h.run_steps(3);
+    let resolved = h.state().session.doc.styles.resolve_char(Some("Heading4"), &wordcraft_doc::CharProps::default());
+    assert_eq!(resolved.color, wordcraft_doc::props::TextColor::Auto);
+    assert!(h.state().session.defaults.is_empty(), "Apply to Document leaves defaults unchanged");
+}

@@ -642,4 +642,14 @@ mod tests {
         assert_eq!(back.padding, [0.0; 4]);
         assert_eq!(back, ResolvedPara { padding: [0.0; 4], ..p });
     }
+
+    #[test]
+    fn builtin_headings_1_to_9_resolve_to_auto_color() {
+        let s = StyleSheet::builtin();
+        for n in 1..=9u8 {
+            let id = format!("Heading{n}");
+            let rc = s.resolve_char(Some(&id), &CharProps::default());
+            assert_eq!(rc.color, TextColor::Auto, "{id} should resolve to automatic text colour");
+        }
+    }
 }

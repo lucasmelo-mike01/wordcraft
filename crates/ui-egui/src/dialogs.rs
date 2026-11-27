@@ -58,7 +58,7 @@ pub(crate) use page_setup::{PAPER_LABELS, page_paper_group};
 #[cfg(test)]
 use paragraph::apply_paragraph;
 use paragraph::{para_fields, paragraph_dialog};
-pub(crate) use styles::{StyleFields, style_fields};
+pub(crate) use styles::{StyleFields, json_text_color, style_fields};
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "dialog", rename_all = "camelCase")]

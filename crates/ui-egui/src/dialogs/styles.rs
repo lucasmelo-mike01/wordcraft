@@ -192,7 +192,11 @@ pub(crate) fn style_fields(app: &mut WordApp, ui: &mut Ui, f: StyleFields<'_>, n
         ui.add(egui::DragValue::new(f.size).range(1.0..=1638.0).speed(0.5)).labelled_by(size_label.id);
         ui.end_row();
         let color_label = ui.label(tl!("Color:"));
-        ui.text_edit_singleline(f.color).labelled_by(color_label.id);
+        ui.horizontal(|ui| {
+            let theme = app.session.doc.settings.theme_colors.clone();
+            super::chrome::color_field(ui, &theme, f.color, "Automatic", "auto");
+            ui.add(egui::TextEdit::singleline(f.color).desired_width(90.0)).labelled_by(color_label.id);
+        });
         ui.end_row();
         ui.label(tl!("Space before/after:"));
         ui.horizontal(|ui| {
@@ -207,12 +211,24 @@ pub(crate) fn style_fields(app: &mut WordApp, ui: &mut Ui, f: StyleFields<'_>, n
     });
 }
 
+/// JSON `CharProps.color` value for a style-editor colour field: empty / `"auto"` /
+/// `"automatic"` explicitly sends `"Auto"` (so it clears a previously stored RGB colour), a valid
+/// hex colour sends `{"Rgb": [r, g, b]}`, and invalid/partial text omits the key.
+pub(crate) fn json_text_color(color: &str) -> Option<Value> {
+    let trimmed = color.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("auto") || trimmed.eq_ignore_ascii_case("automatic") {
+        Some(json!("Auto"))
+    } else {
+        wordcraft_doc::Rgb::parse(trimmed).map(|c| json!({"Rgb": [c.0, c.1, c.2]}))
+    }
+}
+
 /// The `styles.modify`/`defaults.saveStyle` parameters the fields stand for.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn style_params(id: &str, name: &str, font: &str, size: f32, bold: bool, italic: bool, color: &str, before: f32, after: f32) -> Value {
     let mut chr = json!({"font": font, "size": size, "bold": bold, "italic": italic});
-    if let Some(c) = wordcraft_doc::Rgb::parse(color) {
-        chr["color"] = json!({"Rgb": [c.0, c.1, c.2]});
+    if let Some(c) = json_text_color(color) {
+        chr["color"] = c;
     }
     json!({"style": id, "name": name, "chr": chr, "para": {"spaceBefore": before, "spaceAfter": after}, "apply": true})
 }

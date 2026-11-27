@@ -484,12 +484,12 @@ fn character_backgrounds(ctx: &LineContext<'_, '_, '_>, out: &mut Vec<Draw>) {
             continue;
         }
         if let Some((previous, x0, x1)) = open.take() {
-            char_box(&previous, x0, x1, ctx.top, ctx.bottom, ctx.alpha, out);
+            char_box(&previous, [x0, ctx.top, x1, ctx.bottom], ctx.doc.settings.page_color, ctx.alpha, out);
         }
         open = border.map(|border| (border, ctx.x + left, ctx.x + right));
     }
     if let Some((border, x0, x1)) = open {
-        char_box(&border, x0, x1, ctx.top, ctx.bottom, ctx.alpha, out);
+        char_box(&border, [x0, ctx.top, x1, ctx.bottom], ctx.doc.settings.page_color, ctx.alpha, out);
     }
 }
 
@@ -739,7 +739,10 @@ fn inline_objects(ctx: &LineContext<'_, '_, '_>, out: &mut Vec<Draw>) {
             }
             Some(o @ InlineObject::Field { .. }) => {
                 if let Some(wordcraft_doc::legacy_form::LegacyForm::CheckBox { checked, .. }) = o.legacy_form() {
-                    let color = pl.styles.get(c.style as usize).map_or(Rgb::BLACK, |st| text_color(&st.rc.color, None));
+                    let color = pl.styles.get(c.style as usize).map_or_else(
+                        || text_color(&TextColor::Auto, doc.settings.page_color),
+                        |st| text_color(&st.rc.color, doc.settings.page_color),
+                    );
                     let frame = Rect::new(cx, base - c.obj_h.max(0.0), c.adv, c.obj_h + c.obj_d);
                     check_box(frame, checked, color, alpha, out);
                 }

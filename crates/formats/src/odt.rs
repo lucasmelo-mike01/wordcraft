@@ -105,7 +105,7 @@ fn finalize_import(doc: &mut Document, source: OdtSource<'_>) {
 fn apply_heading_parity(doc: &mut Document) {
     let styles = Arc::make_mut(&mut doc.styles);
     let blue = Some(TextColor::Rgb(HEADING_BLUE));
-    for n in 1..=6u8 {
+    for n in 1..=9u8 {
         let id = format!("Heading{n}");
         let Some(st) = styles.get_mut(&id) else { continue };
         if n <= 3 || st.chr.color == blue {

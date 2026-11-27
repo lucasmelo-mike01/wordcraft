@@ -188,15 +188,27 @@ fn save_style(s: &mut Session, v: &Value) -> CmdResult {
     let next = p::str(v, "next");
     let apply = p::bool(v, "apply").unwrap_or(false);
 
-    // The definition to adopt: the document's style when it has one (its `basedOn`, next style
-    // and kind ride along), else the current default, else the built-in one.
-    let (mut adopted, eff) = if let Some(base) = s.doc.styles.get(id).cloned() {
-        (base, super::para::style_emphasis_chain(&s.doc.styles, id))
+    // The definition to adopt: when `apply` is true (Modify Style › Set as Default in the App),
+    // start from the document's style (falling back to the defaults sheet); when `apply` is false
+    // (Options › Defaults), start from the defaults sheet so open-document overrides don't leak.
+    let (mut adopted, eff) = if apply {
+        if let Some(base) = s.doc.styles.get(id).cloned() {
+            (base, super::para::style_emphasis_chain(&s.doc.styles, id))
+        } else {
+            let def_sheet = s.defaults.styles_sheet();
+            let base = def_sheet.get(id).cloned().ok_or_else(|| CmdError::Params(format!("unknown style `{id}`")))?;
+            let eff = super::para::style_emphasis_chain(&def_sheet, id);
+            (base, eff)
+        }
     } else {
         let def_sheet = s.defaults.styles_sheet();
-        let base = def_sheet.get(id).cloned().ok_or_else(|| CmdError::Params(format!("unknown style `{id}`")))?;
-        let eff = super::para::style_emphasis_chain(&def_sheet, id);
-        (base, eff)
+        if let Some(base) = def_sheet.get(id).cloned() {
+            (base, super::para::style_emphasis_chain(&def_sheet, id))
+        } else {
+            let base = s.doc.styles.get(id).cloned().ok_or_else(|| CmdError::Params(format!("unknown style `{id}`")))?;
+            let eff = super::para::style_emphasis_chain(&s.doc.styles, id);
+            (base, eff)
+        }
     };
     super::para::apply_style_overlay(&mut adopted, eff, chr.as_ref(), para.as_ref(), name, next);
     adopted.id = id.to_string();
@@ -433,5 +445,20 @@ mod tests {
         // A fresh blank document again has the app's own styles and page.
         let doc = s.blank_document();
         assert_eq!(doc.styles, wordcraft_doc::Document::new().styles);
+    }
+
+    #[test]
+    fn save_style_auto_clears_explicit_color_and_isolates_doc_when_not_applying() {
+        let mut s = session();
+        let blue = wordcraft_doc::Rgb(0x0F, 0x47, 0x61);
+        s.run("defaults.saveStyle", &json!({"style": "Heading4", "chr": {"color": {"Rgb": [blue.0, blue.1, blue.2]}}})).unwrap();
+        assert_eq!(s.defaults.styles_sheet().resolve_char(Some("Heading4"), &Default::default()).color, wordcraft_doc::props::TextColor::Rgb(blue));
+        // An open-document override must not leak into defaults when `apply` is false.
+        s.run("styles.modify", &json!({"style": "Heading4", "chr": {"font": "Georgia"}})).unwrap();
+        s.run("defaults.saveStyle", &json!({"style": "Heading4", "apply": false, "chr": {"color": "Auto"}})).unwrap();
+        let saved = s.defaults.styles_sheet().resolve_char(Some("Heading4"), &Default::default());
+        assert_eq!(saved.color, wordcraft_doc::props::TextColor::Auto);
+        assert_ne!(saved.font, "Georgia");
+        assert_eq!(s.doc.styles.resolve_char(Some("Heading4"), &Default::default()).font, "Georgia");
     }
 }

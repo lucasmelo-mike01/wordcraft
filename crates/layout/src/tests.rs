@@ -5655,6 +5655,32 @@ fn derived_table_style_merges_its_base() {
     assert!(!cell_para(&lay(&d2), 2, 0).styles[0].rc.bold);
 }
 
+#[test]
+fn auto_table_borders_use_readable_grey_on_dark_page_color() {
+    crate::test_fonts();
+    let mut d = styled_table_doc(Some("TableGrid"), 2);
+    let light_colors: Vec<_> = crate::display::page_display(&d, &lay(&d).pages[0], &crate::display::DisplayOptions::default())
+        .into_iter()
+        .filter_map(|item| match item {
+            crate::display::Draw::Line { color, .. } => Some(color),
+            _ => None,
+        })
+        .collect();
+    assert!(!light_colors.is_empty(), "expected table borders on light page");
+    assert!(light_colors.iter().all(|c| *c == wordcraft_doc::Rgb::BLACK));
+
+    d.settings.page_color = Some(wordcraft_doc::Rgb(0x13, 0x13, 0x13));
+    let dark_colors: Vec<_> = crate::display::page_display(&d, &lay(&d).pages[0], &crate::display::DisplayOptions::default())
+        .into_iter()
+        .filter_map(|item| match item {
+            crate::display::Draw::Line { color, .. } => Some(color),
+            _ => None,
+        })
+        .collect();
+    assert!(!dark_colors.is_empty(), "expected table borders on dark page");
+    assert!(dark_colors.iter().all(|c| *c == wordcraft_doc::Rgb(0x6E, 0x75, 0x82)));
+}
+
 fn text_box(d: &mut Document, at: usize, text: &str, w: f32, h: f32, float: wordcraft_doc::para::Float) -> u32 {
     text_box_at(d, &Pos::body(0, at), text, w, h, float)
 }

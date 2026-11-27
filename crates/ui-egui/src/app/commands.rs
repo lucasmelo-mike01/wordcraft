@@ -78,6 +78,11 @@ impl WordApp {
         }
         let applied = applied_font(id, &params);
         let r = self.execute_user(id, params);
+        if r.is_ok()
+            && matches!(id, "defaults.saveStyle" | "defaults.resetStyle" | "defaults.savePage" | "defaults.savePageValues" | "defaults.reset")
+        {
+            self.prefs_dirty = true;
+        }
         // A save error already on the status line is the reason to see; the refusal shows otherwise.
         if let (Some(e), true) = (refused, r.is_ok()) {
             self.status(e);

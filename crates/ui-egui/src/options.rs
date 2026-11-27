@@ -1138,10 +1138,7 @@ impl PageDraft {
 }
 
 fn color_text(value: &str) -> wordcraft_doc::props::TextColor {
-    match wordcraft_doc::Rgb::parse(value) {
-        Some(c) => wordcraft_doc::props::TextColor::Rgb(c),
-        None => wordcraft_doc::props::TextColor::Auto,
-    }
+    wordcraft_doc::props::TextColor::parse(value.trim()).unwrap_or(wordcraft_doc::props::TextColor::Auto)
 }
 
 /// A style's properties as the Modify Style dialog shows them: resolved through its `basedOn`
@@ -1336,6 +1333,15 @@ fn defaults(app: &mut WordApp, ui: &mut Ui) {
                 flash(ui, "style");
             }
         }
+        if ui.button(tl!("Apply to Document")).clicked() {
+            let params = style_params_for_draft(&draft, false);
+            if app.run("styles.modify", params).is_ok() {
+                if let Some(applied) = draft_from_style(&app.session.doc.styles, &draft.id) {
+                    draft = applied;
+                }
+                flash(ui, "style");
+            }
+        }
         if ui.button(tl!("Import from Document")).clicked() {
             // Fill the editor from the open document's definition, without adopting it.
             if let Some(next) = draft_from_style(&app.session.doc.styles, &draft.id) {
@@ -1448,8 +1454,8 @@ fn defaults(app: &mut WordApp, ui: &mut Ui) {
 /// not changed by editing the defaults here).
 fn style_params_for_draft(draft: &StyleDraft, apply: bool) -> serde_json::Value {
     let mut chr = json!({"font": draft.font, "size": draft.size, "bold": draft.bold, "italic": draft.italic});
-    if let Some(c) = wordcraft_doc::Rgb::parse(&draft.color) {
-        chr["color"] = json!({"Rgb": [c.0, c.1, c.2]});
+    if let Some(c) = crate::dialogs::json_text_color(&draft.color) {
+        chr["color"] = c;
     }
     json!({
         "style": draft.id,
