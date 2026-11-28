@@ -260,34 +260,90 @@ fn emoji_texture(ui: &Ui, text: &str, px: u32) -> Option<egui::TextureHandle> {
     Some(tex)
 }
 
-/// Paint the colour images of the emoji in `text` over the glyphs the pane's (transparent) text
-/// found for them. The interface fonts have emoji only in monochrome; the page draws them from the
-/// colour font, and the Navigator follows the page rather than showing grey shapes.
-fn paint_emoji(ui: &Ui, painter: &egui::Painter, pos: egui::Pos2, galley: &egui::Galley, text: &str) {
+fn nav_heading_font(level: u8, selected: bool) -> egui::FontId {
+    if level <= 1 || selected { semibold(12.5) } else { regular(12.5) }
+}
+
+/// Build the heading's `LayoutJob`, replacing colour emoji with two transparent non-breaking
+/// spaces stretched to [`NAV_EMOJI_BOX`] so every emoji (`🟢`, `🔴`, `📊`, …) reserves an equal
+/// column width even when the monochrome fallback font lacks that codepoint.
+fn build_nav_label_job<'a>(
+    painter: &egui::Painter,
+    label_text: &'a str,
+    font: egui::FontId,
+    text_color: egui::Color32,
+    label_w: f32,
+) -> (egui::text::LayoutJob, Vec<Option<&'a str>>) {
+    let ink = egui::TextFormat { font_id: font, color: text_color, ..Default::default() };
+    let clusters = emoji_clusters(label_text);
+    let mut job = egui::text::LayoutJob::default();
+    let mut nbsp_slots: Vec<Option<&'a str>> = Vec::new();
+    if clusters.is_empty() {
+        job.append(label_text, 0.0, ink);
+    } else {
+        let slot_font = regular(12.5);
+        let nbsp_w = painter.layout_no_wrap("\u{00A0}".into(), slot_font.clone(), egui::Color32::TRANSPARENT).size().x;
+        // `extra_letter_spacing` is inserted between clusters inside a section, so two NBSP
+        // characters stretch cleanly to the exact `NAV_EMOJI_BOX` slot width.
+        let clear = egui::TextFormat {
+            font_id: slot_font,
+            extra_letter_spacing: (NAV_EMOJI_BOX - 2.0 * nbsp_w).max(0.0),
+            color: egui::Color32::TRANSPARENT,
+            ..Default::default()
+        };
+        let push_plain = |chunk: &'a str, job: &mut egui::text::LayoutJob, slots: &mut Vec<Option<&'a str>>| {
+            if chunk.is_empty() {
+                return;
+            }
+            for ch in chunk.chars() {
+                if ch == '\u{00A0}' {
+                    slots.push(None);
+                }
+            }
+            job.append(chunk, 0.0, ink.clone());
+        };
+        let mut prev = 0;
+        for (s, e) in clusters {
+            push_plain(&label_text[prev..s], &mut job, &mut nbsp_slots);
+            job.append("\u{00A0}\u{00A0}", 0.0, clear.clone());
+            nbsp_slots.push(Some(&label_text[s..e]));
+            nbsp_slots.push(None);
+            prev = e;
+        }
+        push_plain(&label_text[prev..], &mut job, &mut nbsp_slots);
+    }
+    job.wrap = egui::text::TextWrapping { max_width: label_w, max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
+    (job, nbsp_slots)
+}
+
+/// Paint the colour images of the emoji in `nbsp_slots` over the transparent placeholder slots in
+/// `galley`. Every emoji sits centred inside the same [`NAV_EMOJI_BOX`] square.
+fn paint_emoji(ui: &Ui, painter: &egui::Painter, pos: egui::Pos2, galley: &egui::Galley, nbsp_slots: &[Option<&str>]) {
+    if nbsp_slots.is_empty() {
+        return;
+    }
     let ppp = ui.ctx().pixels_per_point();
-    let mut glyphs = galley.rows.iter().flat_map(|r| r.glyphs.iter());
-    for (s, e) in emoji_clusters(text) {
-        let Some(first) = text.get(s..e).and_then(|c| c.chars().next()) else { continue };
-        // One glyph per drawn character, in order: the cluster's first character finds its box.
-        let Some(g) = glyphs.find(|g| g.chr == first) else { continue };
-        // One icon column, as in the mockup: every emoji fits a 14 px box (height) and can never
-        // be wider than its slot (advance + the explicit gap), so a wide emoji neither swells nor
-        // touches the following letter; the dominant dimension is capped, so sizes match.
-        let box_side = NAV_EMOJI_BOX.max(1.0);
-        // The image fills only the glyph's advance; the explicit letter gap after the placeholder
-        // is what separates it from the next letter, as the mockup's 6 px icon gap does.
-        let slot_w = g.advance_width.max(6.0);
-        let Some(tex) = emoji_texture(ui, &text[s..e], (box_side * ppp).round().max(1.0) as u32) else { continue };
+    let box_side = NAV_EMOJI_BOX.max(1.0);
+    let mut glyphs = galley.rows.iter().flat_map(|r| r.glyphs.iter()).peekable();
+    let mut nbsp_idx = 0usize;
+    while let Some(g) = glyphs.next() {
+        if g.chr != '\u{00A0}' {
+            continue;
+        }
+        let slot = nbsp_slots.get(nbsp_idx).copied().flatten();
+        nbsp_idx += 1;
+        let Some(emoji_text) = slot else { continue };
+        let Some(second) = glyphs.peek().copied().filter(|n| n.chr == '\u{00A0}') else { continue };
+        let _ = glyphs.next();
+        nbsp_idx += 1;
+        let slot_w = (second.pos.x + second.advance_width - g.pos.x).max(box_side);
+        let Some(tex) = emoji_texture(ui, emoji_text, (box_side * ppp).round().max(1.0) as u32) else { continue };
         let size = tex.size_vec2();
         let aspect = (size.x / size.y.max(1.0)).clamp(0.2, 5.0);
-        let mut h = box_side;
-        let mut w = h * aspect;
-        if w > slot_w {
-            w = slot_w;
-            h = w / aspect;
-        }
-        let top = (pos.y + (galley.size().y - h) * 0.5).max(pos.y);
-        let rect = egui::Rect::from_min_size(egui::pos2(pos.x + g.pos.x, top), vec2(w, h));
+        let (w, h) = if aspect >= 1.0 { (box_side, box_side / aspect) } else { (box_side * aspect, box_side) };
+        let left = pos.x + g.pos.x + (slot_w - w) * 0.5;
+        let top = pos.y + (galley.size().y - h) * 0.5;
+        let rect = egui::Rect::from_min_size(egui::pos2(left, top), vec2(w, h));
         painter.image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
     }
 }
@@ -420,14 +476,9 @@ pub(super) fn nav_heading(
         painter.rect_filled(hover, 6.0, ui.visuals().widgets.hovered.weak_bg_fill);
     }
 
-    // The label: hierarchy, contrast, and emoji laid out transparent so their colour images sit on top.
-    let font = if level <= 1 && (active || collapsed == Some(false)) {
-        semibold(12.5)
-    } else if selected {
-        semibold(12.0)
-    } else {
-        regular(12.0)
-    };
+    // The label: all outline levels keep a uniform 12.5 pt size (differentiating by weight,
+    // colour, and indentation rather than expanded/collapsed state), with uniform emoji slots.
+    let font = nav_heading_font(level, selected);
     let text_color = if selected {
         t.nav_text_selected
     } else if level <= 1 {
@@ -435,23 +486,7 @@ pub(super) fn nav_heading(
     } else {
         t.nav_text_dim
     };
-    let ink = egui::TextFormat { font_id: font.clone(), color: text_color, ..Default::default() };
-    // The emoji placeholder keeps the regular metrics (bold would change its advance and crowd
-    // the next letter), plus an explicit gap that the image can use without reaching the text.
-    let clear = egui::TextFormat { font_id: regular(12.0), color: egui::Color32::TRANSPARENT, ..Default::default() };
-    let mut job = egui::text::LayoutJob::default();
-    let mut prev = 0;
-    for (s, e) in emoji_clusters(label_text) {
-        if prev < s {
-            job.append(&label_text[prev..s], 0.0, ink.clone());
-        }
-        job.append(&label_text[s..e], 0.0, clear.clone());
-        prev = e;
-    }
-    if prev < label_text.len() {
-        job.append(&label_text[prev..], 0.0, ink.clone());
-    }
-    job.wrap = egui::text::TextWrapping { max_width: label_w, max_rows: 1, break_anywhere: true, overflow_character: Some('\u{2026}') };
+    let (job, nbsp_slots) = build_nav_label_job(ui.painter(), label_text, font, text_color, label_w);
     let galley = ui.painter().layout_job(job);
 
     let mut toggled = false;
@@ -488,7 +523,7 @@ pub(super) fn nav_heading(
             let (label_rect, resp) = ui.allocate_exact_size(vec2(width, row_h), egui::Sense::click());
             let pos = label_rect.left_top() + vec2(-NAV_PANE_TRIM, ((row_h - galley.size().y) * 0.5).max(0.0));
             painter.galley(pos, galley.clone(), ui.visuals().text_color());
-            paint_emoji(ui, &painter, pos, &galley, label_text);
+            paint_emoji(ui, &painter, pos, &galley, &nbsp_slots);
             resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
             ui.interact(label_rect.translate(vec2(-NAV_PANE_TRIM, 0.0)), id, egui::Sense::click())
         })
@@ -548,7 +583,8 @@ pub(super) fn nav(app: &mut WordApp, ui: &mut Ui) {
         }
         "results" => {
             let results = app.session.find.results.clone();
-            ui.label(egui::RichText::new(format!("{} results", results.len())).small().weak());
+            let label = crate::i18n::fmt(tl!("{n} results"), &[("n", &results.len().to_string())]);
+            ui.label(egui::RichText::new(label).small().weak());
             for (a, b) in results.iter().take(500) {
                 let Some(p) = app.session.doc.para_at(a) else { continue };
                 let from = p.clamp(a.off.saturating_sub(30));
@@ -801,5 +837,47 @@ mod tests {
         let odd: crate::UiState = serde_json::from_str(r#"{"navTreeStyle":"sepia","tab":"Insert"}"#).unwrap();
         assert_eq!(odd.nav_tree_style, NavTreeStyle::FleetConnected);
         assert_eq!(odd.tab, "Insert");
+    }
+
+    #[test]
+    fn nav_heading_font_is_uniform_12_5_across_levels_and_states() {
+        for (level, selected, expected) in [
+            (0, false, semibold(12.5)),
+            (0, true, semibold(12.5)),
+            (1, false, semibold(12.5)),
+            (1, true, semibold(12.5)),
+            (2, false, regular(12.5)),
+            (2, true, semibold(12.5)),
+            (3, false, regular(12.5)),
+        ] {
+            let font = nav_heading_font(level, selected);
+            assert_eq!(font.size, 12.5);
+            assert_eq!(font, expected, "level={level} selected={selected}");
+        }
+    }
+
+    #[test]
+    fn nav_heading_reserves_same_slot_width_for_green_and_red_circle_emojis() {
+        let mut widths = Vec::new();
+        let ctx = egui::Context::default();
+        crate::theme::install_fonts_for(&ctx, false);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let color = ui.visuals().text_color();
+            for heading in ["1  🟢", "1  🔴", "4 🔴 "] {
+                let (job, slots) = build_nav_label_job(ui.painter(), heading, semibold(12.5), color, 200.0);
+                assert_eq!(slots.len(), 2);
+                let galley = ui.painter().layout_job(job);
+                let mut nbsps = galley.rows.iter().flat_map(|r| r.glyphs.iter()).filter(|g| g.chr == '\u{00A0}');
+                let first = nbsps.next().expect("first placeholder NBSP");
+                let second = nbsps.next().expect("second placeholder NBSP");
+                widths.push(second.pos.x + second.advance_width - first.pos.x);
+            }
+        });
+        out.textures_delta.clear();
+        assert_eq!(widths.len(), 3);
+        assert!((widths[0] - widths[1]).abs() < 0.01, "same prefix must reserve identical slot width for green and red circles: {widths:?}");
+        for w in &widths {
+            assert!((*w - NAV_EMOJI_BOX).abs() < 1.0, "emoji slot width out of range: {w} (widths={widths:?})");
+        }
     }
 }

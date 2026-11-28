@@ -2607,3 +2607,47 @@ fn modify_style_setting_auto_color_clears_blue_in_doc_and_defaults() {
     assert_eq!(def_color, wordcraft_doc::props::TextColor::Auto);
     assert!(h.state().prefs_dirty);
 }
+
+#[test]
+fn zoom_dialog_plus_and_minus_step_by_5_and_apply_live() {
+    use egui_kittest::kittest::Queryable;
+    let mut app = app_with("Example");
+    app.run("view.zoom", json!({"value": 120.0})).unwrap();
+    app.dialog = Some(Dialog::Zoom { percent: 120.0 });
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(1440.0, 900.0)).with_accessibility_check(false).build_ui_state(
+        |ui, app: &mut WordApp| {
+            show(app, ui.ctx());
+        },
+        app,
+    );
+    h.run_steps(3);
+    h.get_by_label("Zoom In").click();
+    h.run_steps(2);
+    assert!(matches!(h.state().dialog, Some(Dialog::Zoom { percent }) if (percent - 125.0).abs() < 1e-3));
+    assert!((h.state().session.view.zoom - 1.25).abs() < 1e-3);
+
+    h.get_by_label("Zoom Out").click();
+    h.run_steps(2);
+    h.get_by_label("Zoom Out").click();
+    h.run_steps(2);
+    assert!(matches!(h.state().dialog, Some(Dialog::Zoom { percent }) if (percent - 115.0).abs() < 1e-3));
+    assert!((h.state().session.view.zoom - 1.15).abs() < 1e-3);
+
+    if let Some(Dialog::Zoom { percent }) = &mut h.state_mut().dialog {
+        *percent = 12.0;
+    }
+    h.run_steps(2);
+    h.get_by_label("Zoom Out").click();
+    h.run_steps(2);
+    assert!(matches!(h.state().dialog, Some(Dialog::Zoom { percent }) if (percent - 10.0).abs() < 1e-3));
+    assert!((h.state().session.view.zoom - 0.10).abs() < 1e-3);
+
+    if let Some(Dialog::Zoom { percent }) = &mut h.state_mut().dialog {
+        *percent = 498.0;
+    }
+    h.run_steps(2);
+    h.get_by_label("Zoom In").click();
+    h.run_steps(2);
+    assert!(matches!(h.state().dialog, Some(Dialog::Zoom { percent }) if (percent - 500.0).abs() < 1e-3));
+    assert!((h.state().session.view.zoom - 5.0).abs() < 1e-3);
+}

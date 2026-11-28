@@ -898,8 +898,24 @@ fn zoom_dialog(app: &mut WordApp, ui: &mut Ui, d: &mut Dialog) -> bool {
     });
     // Logarithmic like the status bar slider, and wide enough to aim: the default 100 pt
     // linear slider jumped from 100% to 480% within a short drag (issue #67).
-    ui.spacing_mut().slider_width = 220.0;
-    crate::rtl::island(ui, |ui| ui.add(egui::Slider::new(percent, 10.0..=500.0).logarithmic(true).step_by(1.0).suffix("%")));
+    crate::rtl::island(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().slider_width = 220.0;
+            ui.add(egui::Slider::new(percent, 10.0..=500.0).logarithmic(true).step_by(1.0).suffix("%"));
+            let minus = ui.add_sized([24.0, 22.0], egui::Button::new("−")).on_hover_text(tl!("Zoom Out"));
+            minus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), tl!("Zoom Out")));
+            if minus.clicked() {
+                *percent = (*percent - 5.0).clamp(10.0, 500.0);
+                let _ = app.run("view.zoom", json!({"value": *percent}));
+            }
+            let plus = ui.add_sized([24.0, 22.0], egui::Button::new("+")).on_hover_text(tl!("Zoom In"));
+            plus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), tl!("Zoom In")));
+            if plus.clicked() {
+                *percent = (*percent + 5.0).clamp(10.0, 500.0);
+                let _ = app.run("view.zoom", json!({"value": *percent}));
+            }
+        });
+    });
     let mut fit = None;
     ui.horizontal(|ui| {
         if ui.button(tl!("Page width")).clicked() {

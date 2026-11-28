@@ -1384,3 +1384,21 @@ fn diagram_tab_display_keeps_the_legacy_identity() {
     assert_eq!(location("SmartArt Design › Diagram Styles"), "Diagram-FX › Styles-FX");
     set_current(Lang::EN);
 }
+
+#[test]
+fn pt_br_translates_defaults_and_paragraph_tools() {
+    needs_catalogs!();
+    let pt = lang("pt-br");
+    for source in [
+        "Defaults",
+        "Apply to Document",
+        "Import from Document",
+        "Set as Default in the App",
+        "Paragraph Tools",
+        "Paragraph\nTools",
+        "{n} results",
+        "Clear all",
+    ] {
+        assert_ne!(tr(pt, source), source, "pt-br must translate {source:?}");
+    }
+}
