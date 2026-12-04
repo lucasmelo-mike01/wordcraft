@@ -267,6 +267,16 @@ fn general(app: &mut WordApp, ui: &mut Ui) {
         let _ = app.run("ui.startScreen", json!({"value": start}));
     }
     ui.add_space(8.0);
+    section(ui, "Updates");
+    let mut check_updates = app.ui.check_updates;
+    if ui
+        .checkbox(&mut check_updates, tl!("Check for updates when WordCraft starts"))
+        .on_hover_text(tl!("Off: no check when the app starts, so no update is offered. Help › Check for Updates… still checks when you ask."))
+        .changed()
+    {
+        let _ = app.run("ui.checkUpdates", json!({"value": check_updates}));
+    }
+    ui.add_space(8.0);
     section(ui, "Personalize");
     crate::rtl::Table::new("options_user").columns(2).spacing(vec2(8.0, 6.0)).show(ui, |t| {
         t.row(|r| {

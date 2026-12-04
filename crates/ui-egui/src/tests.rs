@@ -6336,6 +6336,32 @@ fn navigation_tree_style_command_persists_and_tolerates_unknown_values() {
     assert_eq!((odd.nav_tree_style, odd.tab.as_str()), (NavTreeStyle::FleetConnected, "Insert"));
 }
 
+/// File › Options › General: the update check at start is one saved preference, so a start reads
+/// it from `ui.json`. This local build keeps it off (the 0.20 craft UI is not taken here), and a
+/// file without the key reads off while every other setting stays.
+#[test]
+fn the_startup_update_check_is_a_saved_preference() {
+    let mut a = app();
+    assert_eq!(a.run("ui.checkUpdates", json!({})).unwrap(), json!({"value": false}), "off in this build");
+    assert!(!a.prefs_dirty, "reading it is not a change");
+    assert_eq!(a.run("ui.checkUpdates", json!({"value": true})).unwrap(), json!({"value": true}));
+    assert!(a.ui.check_updates);
+    assert!(a.prefs_dirty, "the host writes ui.json at once");
+    a.prefs_dirty = false;
+    assert_eq!(a.run("ui.checkUpdates", json!({"value": true})).unwrap(), json!({"value": true}));
+    assert!(!a.prefs_dirty, "the same value doesn't dirty prefs");
+    // A value that isn't a boolean is ignored: the setting stays as it is.
+    assert_eq!(a.run("ui.checkUpdates", json!({"value": "sepia"})).unwrap(), json!({"value": true}));
+    assert!(a.ui.check_updates && !a.prefs_dirty, "a junk value changes nothing");
+    let saved = serde_json::to_string(&a.prefs()).unwrap();
+    assert!(saved.contains(r#""checkUpdates":true"#), "{saved}");
+    let mut b = app();
+    b.apply_prefs(serde_json::from_str(&saved).unwrap());
+    assert!(b.ui.check_updates, "a restart keeps the choice");
+    let old: crate::UiState = serde_json::from_str(r#"{"tab": "Insert"}"#).unwrap();
+    assert!(!old.check_updates && old.tab == "Insert", "a file without the key reads off");
+}
+
 /// #1861: the registered Interface Theme command drives the same setting as Options:
 /// searchable in the registry, settable, toggling without a value, and surviving a restart.
 #[test]

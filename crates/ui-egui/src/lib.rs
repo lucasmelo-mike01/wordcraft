@@ -443,6 +443,10 @@ pub struct UiState {
     pub print_backgrounds: bool,
     /// File › Options › Display: update fields (dates, page numbers, SEQ…) before printing.
     pub update_fields_before_print: bool,
+    /// File › Options › General: look for a newer release when the app starts. Help › Check for
+    /// Updates… still checks when asked. Off in this local build, which stays on the 0.19 UI
+    /// instead of taking the 0.20 craft one.
+    pub check_updates: bool,
     /// The custom dictionary (File › Options › Proofing, Add to Dictionary), kept between runs.
     pub dictionary: Vec<String>,
     /// File › Options › Advanced › Linux display server (#2184): read by the desktop app before
@@ -564,6 +568,7 @@ impl Default for UiState {
             start_screen: true,
             print_backgrounds: false,
             update_fields_before_print: false,
+            check_updates: false,
             dictionary: Vec::new(),
             display_server: DisplayServer::Auto,
             status_count: StatusCount::default(),

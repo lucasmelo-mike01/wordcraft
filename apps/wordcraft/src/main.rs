@@ -718,11 +718,13 @@ fn main() -> eframe::Result {
             let mut session = Session::new(doc);
             session.system_region = region;
             let mut app = WordApp::new(session, services(file_dialog, cancel_file_dialog, &cc.egui_ctx));
-            app.set_startup_update_check(true);
             load_prefs(&mut app);
+            // The check is the saved preference (File › Options › General), read from `ui.json`.
             // After the preferences, so the reason it gives is in the interface language.
             if updates_unsafe {
                 app.disable_self_update();
+            } else {
+                app.set_startup_update_check(app.ui.check_updates);
             }
             // Language packs from the suite's font store; an Install click is the person's own.
             wordcraft_engine::packs::use_font_store(true);

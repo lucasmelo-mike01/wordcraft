@@ -209,6 +209,17 @@ mod tests {
         assert!(!app.updates_rt.updater.prompt_open(), "no update offered");
     }
 
+    /// The startup check follows the saved preference: the desktop host passes `ui.check_updates`
+    /// after reading `ui.json` (File › Options › General), so a start does what was chosen.
+    #[test]
+    fn the_startup_check_follows_the_saved_preference() {
+        let mut app = crate::WordApp::new(wordcraft_engine::Session::new(wordcraft_doc::Document::new()), crate::Services::default());
+        app.set_startup_update_check(false);
+        assert!(!app.updates_rt.startup_check, "off reads off");
+        app.set_startup_update_check(true);
+        assert!(app.updates_rt.startup_check, "on reads on");
+    }
+
     /// Help ▸ Check for Updates runs while the ribbon draws, after the frame's `tick`: the result
     /// window shows the check from the next frame on.
     #[test]

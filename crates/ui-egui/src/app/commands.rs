@@ -552,6 +552,20 @@ impl WordApp {
         log::warn!("dropped a request for document {document}, which no window shows: {req}");
     }
 
+    /// `ui.checkUpdates`: whether the app looks for a newer release when it starts (File ›
+    /// Options › General). No value reads it; a value sets it and marks preferences for an
+    /// immediate write, since a later start reads `ui.json` before it decides. Help › Check for
+    /// Updates… asks regardless. A value that isn't a boolean changes nothing.
+    fn update_check_pref(&mut self, p: &Value) -> Value {
+        if let Some(on) = p.get("value").and_then(Value::as_bool)
+            && self.ui.check_updates != on
+        {
+            self.ui.check_updates = on;
+            self.prefs_dirty = true;
+        }
+        json!({"value": self.ui.check_updates})
+    }
+
     /// Commands that live in the UI layer.
     pub(crate) fn ui_command(&mut self, id: &str, p: &Value) -> Option<Result<Value, String>> {
         let s = |k: &str| p.get(k).and_then(Value::as_str);
@@ -560,6 +574,7 @@ impl WordApp {
                 crate::updates_ui::check(self);
                 Value::Null
             }
+            "ui.checkUpdates" => self.update_check_pref(p),
             "ui.tab" => {
                 let tab = s("tab").unwrap_or("Home").to_string();
                 if tab == "File" {
@@ -1207,6 +1222,7 @@ pub(crate) fn works_without_document(id: &str) -> bool {
             | "ui.scrollSpeed"
             | "ui.touchpadScrollSpeed"
             | "ui.checkForUpdates"
+            | "ui.checkUpdates"
     ) || id.starts_with("help.")
 }
 
